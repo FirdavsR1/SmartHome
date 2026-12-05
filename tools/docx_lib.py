@@ -29,6 +29,40 @@ def new_doc():
     return doc
 
 
+def add_hyperlink(paragraph, url, text, size=9.5, bold=False):
+    part = paragraph.part
+    r_id = part.relate_to(url,
+                          "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
+                          is_external=True)
+    hyperlink = OxmlElement("w:hyperlink")
+    hyperlink.set(qn("r:id"), r_id)
+    new_run = OxmlElement("w:r")
+    rPr = OxmlElement("w:rPr")
+    rFonts = OxmlElement("w:rFonts")
+    rFonts.set(qn("w:ascii"), "Times New Roman")
+    rFonts.set(qn("w:hAnsi"), "Times New Roman")
+    rPr.append(rFonts)
+    color = OxmlElement("w:color")
+    color.set(qn("w:val"), "1155CC")
+    rPr.append(color)
+    u = OxmlElement("w:u")
+    u.set(qn("w:val"), "single")
+    rPr.append(u)
+    sz = OxmlElement("w:sz")
+    sz.set(qn("w:val"), str(int(size * 2)))
+    rPr.append(sz)
+    if bold:
+        b = OxmlElement("w:b")
+        rPr.append(b)
+    new_run.append(rPr)
+    t = OxmlElement("w:t")
+    t.text = text
+    t.set(qn("xml:space"), "preserve")
+    new_run.append(t)
+    hyperlink.append(new_run)
+    paragraph._p.append(hyperlink)
+
+
 def _set_cell_bg(cell, color):
     tcPr = cell._tc.get_or_add_tcPr()
     shd = OxmlElement("w:shd")
@@ -146,6 +180,12 @@ def table(doc, headers, rows, widths=None, size=9.5, header_bg="DCE6F1", align_r
             par.paragraph_format.space_after = Pt(0)
             par.paragraph_format.line_spacing = 1.0
             par.alignment = WD_ALIGN_PARAGRAPH.RIGHT if ci in align_right_cols else WD_ALIGN_PARAGRAPH.LEFT
+            if isinstance(val, tuple):
+                link_txt, url = val
+                add_hyperlink(par, url, link_txt, size=size)
+                if zebra and ri % 2 == 1:
+                    _set_cell_bg(cells[ci], "F5F8FC")
+                continue
             txt = str(val)
             parts = txt.split("**")
             for k, chunk in enumerate(parts):

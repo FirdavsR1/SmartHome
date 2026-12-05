@@ -1,230 +1,539 @@
 # -*- coding: utf-8 -*-
-"""План 1 этажа: нумерация комнат + устройства УД. v3 — аккуратная раскладка без наложений."""
-from PIL import Image, ImageDraw, ImageFont
+"""План 1 этажа: мебель, двери, иконки устройств умного дома (без букв)."""
 import os
+import math
+from PIL import Image, ImageDraw, ImageFont
 
-W, H = 2800, 2150
+# ---------- шрифты ----------
+def font(sz, bold=False):
+    p = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    return ImageFont.truetype(p, sz) if os.path.exists(p) else ImageFont.load_default()
+
+F_TITLE = font(46, True)
+F_SUB = font(22)
+F_ROOM = font(21, True)
+F_AREA = font(17)
+F_LEG = font(21)
+F_LEGB = font(24, True)
+F_NUM = font(15, True)
+F_BADGE = font(19, True)
+F_NOTE = font(20)
+
+# ---------- геометрия (единицы: пиксели исходного плана 1000x785) ----------
+K = 3.0            # масштаб
+OX, OY = -470, 150  # смещение плана на холсте
+W, H = 3450, 2300
+
+BLDG = (180, 120, 725, 700)
+
+WALL_T = 7          # толщина стены в исходных единицах
+COL_WALL = (52, 56, 66)
+COL_FILL = (247, 243, 235)
+COL_FILL_WET = (231, 239, 245)
+COL_FILL_TECH = (238, 233, 224)
+COL_FILL_GAR = (227, 231, 236)
+COL_TERR = (236, 230, 216)
+COL_FURN = (176, 176, 176)
+COL_FURN_FILL = (238, 236, 231)
+
+def px(x):
+    return OX + x * K
+
+def py(y):
+    return OY + y * K
+
 img = Image.new("RGB", (W, H), "white")
 d = ImageDraw.Draw(img)
 
-def font(sz, bold=False):
-    p = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    if os.path.exists(p):
-        return ImageFont.truetype(p, sz)
-    return ImageFont.load_default()
-
-f_title, f_sub = font(46, True), font(29)
-f_room, f_room2 = font(27, True), font(22)
-f_small, f_leg, f_legb, f_num = font(21), font(22), font(23, True), font(25, True)
-
-WALL = (45, 50, 60); FILL = (245, 240, 230); FILL2 = (232, 238, 245); TERR = (235, 229, 216)
-BADGE = (30, 90, 180)
-
-HX0, HY0, HX1, HY1 = 340, 260, 2020, 1240
-d.rectangle([HX0, HY0, HX1, HY1], fill=FILL)
-d.rectangle([1320, 120, 2320, 260], fill=TERR)          # 13
-d.rectangle([820, 1240, 2020, 1540], fill=TERR)          # 14
-d.rectangle([340, 780, 820, 1240], fill=(224, 230, 236)) # 7 гараж
-d.rectangle([820, 540, 1320, 780], fill=FILL2)           # 4/5
-d.rectangle([1080, 540, 1320, 880], fill=FILL2)          # 5/6
-d.rectangle([1080, 880, 1320, 1240], fill=FILL2)         # 9
-d.rectangle([1320, 1000, 1520, 1240], fill=FILL2)        # 10
-d.rectangle([820, 1000, 1080, 1240], fill=(236, 230, 219)) # 8
-
-# комнаты: n, name, area, x0,y0,x1,y1, label_v ('c'=по центру, 't'=сверху)
-rooms = [
-    (1,  "Спальня", "13,92 м²", 340, 260, 820, 540, "c"),
-    (2,  "Спальня", "12,0 м²", 340, 540, 820, 780, "c"),
-    (3,  "Спальня (мастер)", "16,29 м²", 820, 260, 1320, 540, "c"),
-    (4,  "Коридор", "7,84 м²", 820, 540, 1080, 780, "c"),
-    (5,  "Санузел", "5,96 м²", 1080, 540, 1320, 720, "t"),
-    (6,  "WC", "4,6 м²", 1080, 720, 1320, 880, "t"),
-    (7,  "Гараж", "20,28 м²", 340, 780, 820, 1240, "c"),
-    (8,  "Котельная", "5,4 м²", 820, 1000, 1080, 1240, "t"),
-    (9,  "Прихожая", "5,0 м²", 1080, 880, 1320, 1240, "t"),
-    (10, "WC", "3,56 м²", 1320, 1000, 1520, 1240, "t"),
-    (11, "Кухня", "15,6 м²", 1520, 780, 2020, 1240, "c"),
-    (12, "Гостиная-столовая", "31,65 м²", 1320, 260, 2020, 780, "c"),
-    (13, "Терраса верхняя", "44,2 м²", 1320, 120, 2320, 260, "c"),
-    (14, "Терраса нижняя", "21,12 м²", 820, 1240, 2020, 1540, "c"),
-]
-
-def wall(x0, y0, x1, y1, w=10):
-    d.line([(x0, y0), (x1, y1)], fill=WALL, width=w)
-
-wall(HX0, HY0, HX1, HY0); wall(HX0, HY0, HX0, HY1); wall(HX0, HY1, HX1, HY1); wall(HX1, HY0, HX1, HY1)
-wall(820, 260, 820, 1240); wall(340, 540, 1320, 540); wall(1080, 540, 1080, 1240); wall(1320, 260, 1320, 1240)
-wall(340, 780, 1320, 780); wall(1080, 720, 1320, 720); wall(1320, 1000, 2020, 1000); wall(1520, 780, 1520, 1240)
-wall(820, 1000, 1080, 1000); wall(1320, 780, 2020, 780)
-for (a, b, c, e) in [(1320, 120, 2320, 120), (2320, 120, 2320, 260), (1320, 120, 1320, 260),
-                     (820, 1240, 820, 1540), (2020, 1240, 2020, 1540), (820, 1540, 2020, 1540)]:
-    d.line([(a, b), (c, e)], fill=(120, 120, 110), width=4)
-
-# --- окна (двойная линия на наружных стенах) и двери (проёмы) ---
-def window_h(xa, xb, y):
-    d.rectangle([xa, y - 13, xb, y + 13], fill="white")
-    d.line([(xa, y - 7), (xb, y - 7)], fill=(90, 120, 160), width=3)
-    d.line([(xa, y + 7), (xb, y + 7)], fill=(90, 120, 160), width=3)
-
-def window_v(ya, yb, x):
-    d.rectangle([x - 13, ya, x + 13, yb], fill="white")
-    d.line([(x - 7, ya), (x - 7, yb)], fill=(90, 120, 160), width=3)
-    d.line([(x + 7, ya), (x + 7, yb)], fill=(90, 120, 160), width=3)
-
-for xa, xb in [(410, 550), (610, 750)]:
-    window_h(xa, xb, 260)
-for xa, xb in [(870, 1010), (1090, 1230)]:
-    window_h(xa, xb, 260)
-for ya, yb in [(320, 450), (600, 730)]:
-    window_v(ya, yb, 340)
-for ya, yb in [(340, 470), (560, 690)]:
-    window_v(ya, yb, 2020)
-for ya, yb in [(860, 980), (1060, 1180)]:
-    window_v(ya, yb, 2020)
-# панорамное остекление гостиной в сторону террасы 13
-for xa, xb in [(1380, 1700), (1740, 2000)]:
-    d.rectangle([xa, 260 - 14, xb, 260 + 14], fill="white")
-    d.line([(xa, 250), (xb, 250)], fill=(90, 120, 160), width=3)
-    d.line([(xa, 270), (xb, 270)], fill=(90, 120, 160), width=3)
-
-# дверные проёмы (прямоугольник цвета комнаты поверх стены) + дуга открывания
-def door(x, y, w, horiz=True, fill=(245, 240, 230)):
-    if horiz:
-        d.rectangle([x, y - 7, x + w, y + 7], fill=fill)
-        d.arc([x, y - w, x + 2 * w, y + w], 270, 360, fill=(120, 120, 120), width=2)
+def rect(x0, y0, x1, y1, fill=None, outline=None, w=1, radius=0):
+    box = [px(x0), py(y0), px(x1), py(y1)]
+    if radius:
+        d.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=w)
     else:
-        d.rectangle([x - 7, y, x + 7, y + w], fill=fill)
-        d.arc([x - w, y, x + w, y + 2 * w], 0, 90, fill=(120, 120, 120), width=2)
+        d.rectangle(box, fill=fill, outline=outline, width=w)
 
-door(470, 540, 70, True)          # спальня 1 -> коридор
-door(690, 540, 70, True)          # спальня 3 -> коридор
-door(690, 780, 70, True)          # спальня 2 -> коридор
-door(1120, 720, 60, True, FILL2)  # санузел 5 -> WC 6
-door(1080, 790, 60, False, FILL2) # WC 6 -> коридор
-door(1080, 1010, 60, False, FILL2)# прихожая 9 -> котельная
-door(1600, 780, 120, True)        # кухня -> гостиная
-door(1150, 1240, 90, True, FILL2) # входная дверь -> прихожая
-door(420, 1240, 300, True)        # ворота гаража
-door(1800, 1240, 120, True)       # кухня -> терраса 14
+def line(x0, y0, x1, y1, fill=COL_FURN, w=2):
+    d.line([px(x0), py(y0), px(x1), py(y1)], fill=fill, width=w)
 
-# --- метки комнат с белой подложкой; резервируем прямоугольники под них ---
-label_rects = {}
-for n, name, area, x0, y0, x1, y1, va in rooms:
-    cx = (x0 + x1) // 2
-    compact = (x1 - x0) < 340 or (y1 - y0) < 210
-    if compact:
-        txt = name + " · " + area
-        fcmp = font(19)
-        tw = d.textbbox((0, 0), txt, font=fcmp)[2]
-        pw, ph = tw + 68, 46
-        cy = y0 + 40
-        px0, py0, px1, py1 = cx - pw // 2, cy - ph // 2, cx + pw // 2, cy + ph // 2
-        label_rects[n] = (px0, py0, px1, py1)
-        d.rounded_rectangle([px0, py0, px1, py1], radius=10, fill="white", outline=(205, 205, 205))
-        r = 19
-        bx = px0 + 24
-        d.ellipse([bx - r, cy - r, bx + r, cy + r], fill=BADGE, outline="white", width=2)
-        bb = d.textbbox((0, 0), str(n), font=f_num)
-        d.text((bx - (bb[2]-bb[0])/2, cy - (bb[3]-bb[1])/2 - bb[1]), str(n), font=f_num, fill="white")
-        bb = d.textbbox((0, 0), txt, font=fcmp)
-        d.text((px0 + 50, cy - (bb[3]-bb[1])/2 - bb[1]), txt, font=fcmp, fill=(35, 35, 35))
-    else:
-        wmax = max(d.textbbox((0, 0), name, font=f_room)[2], d.textbbox((0, 0), area, font=f_room2)[2])
-        pw, ph = wmax + 24, 74
-        cy = y0 + 46 if va == "t" else (y0 + y1) // 2 - 10
-        px0, py0, px1, py1 = cx - pw // 2, cy - ph // 2, cx + pw // 2, cy + ph // 2
-        label_rects[n] = (px0, py0, px1, py1)
-        d.rounded_rectangle([px0, py0, px1, py1], radius=10, fill="white", outline=(205, 205, 205))
-        r = 22
-        d.ellipse([cx - r, py0 - r - 6, cx + r, py0 + r - 6], fill=BADGE, outline="white", width=3)
-        bb = d.textbbox((0, 0), str(n), font=f_num)
-        d.text((cx - (bb[2]-bb[0])/2, py0 - 6 - (bb[3]-bb[1])/2 - bb[1]), str(n), font=f_num, fill="white")
-        bb = d.textbbox((0, 0), name, font=f_room)
-        d.text((cx - (bb[2]-bb[0])/2, py0 + 8 - bb[1]), name, font=f_room, fill=(35, 35, 35))
-        bb = d.textbbox((0, 0), area, font=f_room2)
-        d.text((cx - (bb[2]-bb[0])/2, py0 + 42 - bb[1]), area, font=f_room2, fill=(90, 90, 90))
+def circle(cx, cy, r, fill=None, outline=None, w=2):
+    d.ellipse([px(cx) - r * K, py(cy) - r * K, px(cx) + r * K, py(cy) + r * K], fill=fill, outline=outline, width=w)
 
-COL = {"R": (200, 30, 30), "N": (120, 30, 140), "A": (30, 120, 200), "H": (0, 140, 120),
-       "P": (230, 140, 0), "C": (95, 95, 95), "S": (0, 150, 60), "L": (235, 180, 0),
-       "T": (0, 100, 180), "W": (0, 130, 200), "G": (200, 60, 0), "D": (150, 30, 30),
-       "K": (180, 60, 120), "E": (105, 105, 105), "V": (70, 70, 90)}
-
-# устройства по комнатам
-plan = {
-    1: ["C", "S", "S", "L", "T", "E", "A"],
-    2: ["S", "L", "T", "E", "P"],
-    3: ["C", "S", "S", "L", "T", "E", "A"],
-    4: ["S", "L", "P", "E"],
-    5: ["W", "W", "L", "E"],
-    6: ["W", "L", "S"],
-    7: ["D", "C", "S", "G", "E", "W", "L"],
-    8: ["N", "R", "H", "G", "W", "S", "T"],
-    9: ["V", "D", "P", "S", "L", "E"],
-    10: ["W", "L", "S", "E"],
-    11: ["K", "K", "K", "W", "G", "T", "L", "E", "S"],
-    12: ["P", "A", "S", "S", "L", "L", "T", "E"],
-    13: ["C", "S", "L", "E"],
-    14: ["C", "S", "L", "D"],
+# ---------- заливка помещений ----------
+ROOMS = {
+    1:  (180, 120, 330, 285, COL_FILL, "Спальня", "13,92 м²", 255, 205),
+    2:  (180, 285, 330, 425, COL_FILL, "Спальня", "12,0 м²", 255, 360),
+    3:  (330, 120, 500, 285, COL_FILL, "Спальня", "16,29 м²", 415, 205),
+    4:  (330, 285, 415, 480, COL_FILL_WET, "Коридор", "7,84 м²", 372, 322),
+    5:  (415, 285, 500, 390, COL_FILL_WET, "Санузел", "5,96 м²", 452, 348),
+    6:  (415, 390, 500, 480, COL_FILL_WET, "WC", "4,6 м²", 455, 435),
+    7:  (180, 425, 330, 645, COL_FILL_GAR, "Гараж", "20,28 м²", 250, 600),
+    8:  (330, 480, 430, 645, COL_FILL_TECH, "Котельная", "5,4 м²", 378, 600),
+    9:  (430, 480, 500, 645, COL_FILL_WET, "Прихожая", "5,0 м²", 465, 575),
+    10: (500, 480, 560, 645, COL_FILL_WET, "WC", "3,56 м²", 530, 575),
+    11: (560, 480, 725, 645, COL_FILL, "Кухня", "15,6 м²", 640, 585),
+    12: (500, 205, 725, 480, COL_FILL, "Гостиная-столовая", "31,65 м²", 600, 340),
+    13: (560, 55, 900, 205, COL_TERR, "Терраса", "44,2 м²", 760, 130),
+    14: (330, 645, 725, 700, COL_TERR, "Терраса", "21,12 м²", 520, 672),
 }
 
-R = 17
-for n, name, area, x0, y0, x1, y1, va in rooms:
-    codes = plan[n]
-    lr = label_rects[n]
-    small = (x1 - x0) < 340 or (y1 - y0) < 210
-    r_use = 15 if small else R
-    pad_x, pad_y = (30, 30) if small else (40, 40)
-    step_x, step_y = (52, 48) if small else (64, 60)
-    cand = []
-    yy = y0 + pad_y + 10
-    while yy <= y1 - pad_y + 6:
-        xx = x0 + pad_x + 6
-        while xx <= x1 - pad_x + 6:
-            if not (lr[0] - r_use - 6 < xx < lr[2] + r_use + 6 and
-                    lr[1] - r_use - 6 < yy < lr[3] + r_use + 6):
-                cand.append((xx, yy))
-            xx += step_x
-        yy += step_y
-    free = cand
-    used = []
-    if free:
-        for i in range(len(codes)):
-            k = int(round(i * (len(free) - 1) / max(1, len(codes) - 1))) if len(codes) > 1 else len(free) // 2
-            p = free[k]
-            if p in used:
-                rem = [q for q in free if q not in used]
-                p = rem[0] if rem else p
-            used.append(p)
-    fs = f_small if not small else font(18)
-    for code, (px, py) in zip(codes, used):
-        d.ellipse([px - r_use, py - r_use, px + r_use, py + r_use], fill=COL[code], outline="white", width=2)
-        bb = d.textbbox((0, 0), code, font=fs)
-        d.text((px - (bb[2]-bb[0])/2, py - (bb[3]-bb[1])/2 - bb[1]), code, font=fs, fill="white")
 
-d.text((50, 22), "План 1 этажа коттеджа 14550 × 13580 мм — устройства «Умного дома»", font=f_title, fill=(25, 25, 25))
-d.text((50, 80), "Единая система с ИИ-агентом Claude во главе. VPN — на роутере, на самих устройствах VPN не нужен.", font=f_sub, fill=(80, 80, 80))
+for n, (x0, y0, x1, y1, fill, _, _, _, _) in ROOMS.items():
+    rect(x0, y0, x1, y1, fill=fill)
 
-lx, ly = 50, 1620
-d.text((lx, ly), "Легенда устройств:", font=f_legb, fill=(25, 25, 25))
-legend = [
-    ("R", "Роутер (VPN WireGuard)"), ("A", "Точка доступа Wi-Fi"), ("H", "Хаб Zigbee / Matter"),
-    ("N", "Мини-ПК агента Claude"), ("P", "Планшет управления"), ("C", "Камера / видеодомофон"),
-    ("S", "Датчик движения/открытия"), ("L", "Умный свет"), ("T", "Климат / термостат"),
-    ("W", "Вода / протечка"), ("G", "Газ / дым / CO"), ("D", "Умный замок / ворота"),
-    ("K", "Кухня (чайник, кофе, плита)"), ("E", "Умная розетка / реле"), ("V", "Видеодомофон / вызов"),
+# ---------- стены ----------
+WALLS = [
+    # наружные
+    ((180, 120), (500, 120)), ((500, 120), (500, 205)), ((500, 205), (725, 205)),
+    ((725, 205), (725, 645)), ((725, 645), (180, 645)), ((180, 645), (180, 120)),
+    # горизонтальные внутренние
+    ((180, 285), (500, 285)), ((415, 390), (500, 390)),
+    ((180, 425), (330, 425)),
+    ((330, 480), (725, 480)),
+    # вертикальные внутренние
+    ((330, 120), (330, 480)), ((415, 285), (415, 480)), ((500, 285), (500, 480)),
+    ((430, 480), (430, 645)), ((500, 480), (500, 645)), ((560, 480), (560, 645)),
 ]
-x, y = lx, ly + 42
-for code, txt in legend:
-    d.ellipse([x - 15, y - 15, x + 15, y + 15], fill=COL[code], outline="white", width=2)
-    bb = d.textbbox((0, 0), code, font=f_small)
-    d.text((x - (bb[2]-bb[0])/2, y - (bb[3]-bb[1])/2 - bb[1]), code, font=f_small, fill="white")
-    d.text((x + 22, y - 12), txt, font=f_leg, fill=(40, 40, 40))
-    x += 380
-    if x > 2400:
-        x, y = lx, y + 44
 
-d.text((lx, y + 34), "Комнаты: 1–3 спальни, 4 коридор, 5 санузел, 6 WC, 7 гараж, 8 котельная (серверная), 9 прихожая, 10 WC, 11 кухня, 12 гостиная-столовая, 13–14 террасы.", font=f_sub, fill=(70, 70, 70))
-d.text((lx, y + 74), "Управление: голос/текст → Claude (планшет, мобильное приложение) → скрипты → устройства. Локальные сценарии работают и без интернета.", font=f_sub, fill=(70, 70, 70))
+def wall(seg):
+    (x0, y0), (x1, y1) = seg
+    d.line([px(x0), py(y0), px(x1), py(y1)], fill=COL_WALL, width=WALL_T)
+
+for w in WALLS:
+    wall(w)
+
+# терраса — тонкий контур
+for seg in [((560, 55), (900, 55)), ((900, 55), (900, 205)), ((330, 700), (725, 700))]:
+    d.line([px(seg[0][0]), py(seg[0][1]), px(seg[1][0]), py(seg[1][1])], fill=(150, 148, 138), width=3)
+
+# ---------- окна ----------
+def window_h(xa, xb, y, fill):
+    rect(xa, y - WALL_T / 2 / 2.6, xb, y + WALL_T / 2 / 2.6, fill="white")
+    d.rectangle([px(xa), py(y) - 7, px(xb), py(y) + 7], fill="white")
+    d.line([(px(xa), py(y) - 4), (px(xb), py(y) - 4)], fill=(120, 150, 185), width=2)
+    d.line([(px(xa), py(y) + 4), (px(xb), py(y) + 4)], fill=(120, 150, 185), width=2)
+
+def window_v(ya, yb, x):
+    d.rectangle([px(x) - 7, py(ya), px(x) + 7, py(yb)], fill="white")
+    d.line([(px(x) - 4, py(ya)), (px(x) - 4, py(yb))], fill=(120, 150, 185), width=2)
+    d.line([(px(x) + 4, py(ya)), (px(x) + 4, py(yb))], fill=(120, 150, 185), width=2)
+
+def glass_h(xa, xb, y):
+    d.rectangle([px(xa), py(y) - 8, px(xb), py(y) + 8], fill="white")
+    d.line([(px(xa), py(y) - 5), (px(xb), py(y) - 5)], fill=(120, 150, 185), width=3)
+    d.line([(px(xa), py(y) + 5), (px(xb), py(y) + 5)], fill=(120, 150, 185), width=3)
+
+def glass_v(ya, yb, x):
+    d.rectangle([px(x) - 8, py(ya), px(x) + 8, py(yb)], fill="white")
+    d.line([(px(x) - 5, py(ya)), (px(x) - 5, py(yb))], fill=(120, 150, 185), width=3)
+    d.line([(px(x) + 5, py(ya)), (px(x) + 5, py(yb))], fill=(120, 150, 185), width=3)
+
+# спальни 1 и 3 — окна по верхней стене, спальни 1 и 2 — по левой
+window_h(205, 250, 120, COL_FILL)
+window_h(258, 305, 120, COL_FILL)
+window_h(350, 400, 120, COL_FILL)
+window_h(410, 465, 120, COL_FILL)
+window_v(150, 195, 180)
+window_v(215, 260, 180)
+window_v(310, 355, 180)
+window_v(200, 245, 725)
+window_v(300, 345, 725)
+window_v(390, 435, 725)
+window_v(500, 545, 725)
+window_v(560, 605, 725)
+# панорамное остекление гостиной на террасу
+glass_h(520, 610, 205)
+glass_h(620, 715, 205)
+# дверь кухни на нижнюю террасу
+glass_h(600, 680, 645)
+
+# ---------- двери ----------
+def door_h(x, y, w, fill, swing_up=True):
+    """дверь в горизонтальной стене; x — начало проёма"""
+    d.rectangle([px(x), py(y) - WALL_T // 2 - 1, px(x + w), py(y) + WALL_T // 2 + 1], fill=fill)
+    # полотно
+    if swing_up:
+        d.line([(px(x), py(y)), (px(x), py(y - w))], fill=(90, 90, 95), width=3)
+        d.arc([px(x) - w * K, py(y) - w * K, px(x) + w * K, py(y) + w * K], 270, 360, fill=(150, 150, 155), width=2)
+    else:
+        d.line([(px(x), py(y)), (px(x), py(y + w))], fill=(90, 90, 95), width=3)
+        d.arc([px(x) - w * K, py(y) - w * K, px(x) + w * K, py(y) + w * K], 0, 90, fill=(150, 150, 155), width=2)
+
+def door_v(x, y, w, fill, swing_right=True):
+    d.rectangle([px(x) - WALL_T // 2 - 1, py(y), px(x) + WALL_T // 2 + 1, py(y + w)], fill=fill)
+    if swing_right:
+        d.line([(px(x), py(y)), (px(x + w), py(y))], fill=(90, 90, 95), width=3)
+        d.arc([px(x) - w * K, py(y) - w * K, px(x) + w * K, py(y) + w * K], 0, 90, fill=(150, 150, 155), width=2)
+    else:
+        d.line([(px(x), py(y)), (px(x), py(y + w))], fill=(90, 90, 95), width=3)
+        d.arc([px(x) - w * K, py(y) - w * K, px(x) + w * K, py(y) + w * K], 90, 180, fill=(150, 150, 155), width=2)
+
+door_h(345, 285, 32, COL_FILL, True)      # спальня 3 -> коридор
+door_v(330, 300, 34, COL_FILL_WET, True)    # спальня 1 -> коридор
+door_v(330, 350, 34, COL_FILL_WET, True)    # спальня 2 -> коридор
+door_h(430, 285, 30, COL_FILL_WET, False)   # коридор -> санузел 5
+door_v(415, 430, 30, COL_FILL_WET, True)    # WC 6 -> коридор
+door_h(340, 480, 36, COL_FILL_TECH, True)   # коридор -> котельная
+door_v(430, 500, 30, COL_FILL_WET, True)    # котельная -> прихожая
+door_v(500, 515, 30, COL_FILL_WET, True)    # прихожая -> WC 10
+door_v(560, 505, 40, COL_FILL, True)        # прихожая -> кухня
+door_h(640, 480, 45, COL_FILL, False)       # кухня -> гостиная
+door_h(452, 645, 42, COL_FILL_WET, False)   # входная дверь -> прихожая
+door_h(452, 480, 36, COL_FILL_WET, True)    # прихожая -> коридор
+# ворота гаража — сдвижные (без дуги)
+d.rectangle([px(205), py(645) - 6, px(300), py(645) + 6], fill=COL_FILL_GAR)
+d.line([(px(205), py(645) - 3), (px(300), py(645) - 3)], fill=(90, 90, 95), width=3)
+d.line([(px(205), py(645) + 3), (px(300), py(645) + 3)], fill=(90, 90, 95), width=2)
+door_h(212, 425, 40, COL_FILL_GAR, True)    # гараж -> спальня 2 (тех. дверь)
+
+# ---------- мебель ----------
+def bed(x, y, w, h, wide=True):
+    rect(x, y, x + w, y + h, fill=COL_FURN_FILL, outline=COL_FURN, w=2)
+    rect(x + 2, y + 2, x + w - 2, y + h * 0.22, fill=(228, 226, 220), outline=COL_FURN, w=1)  # подушки
+    if wide:
+        line(x + w / 2, y + 2, x + w / 2, y + h * 0.22)
+    line(x + 2, y + h * 0.55, x + w - 2, y + h * 0.55)  # одеяло
+
+def nightstand(x, y):
+    rect(x, y, x + 12, y + 12, fill=COL_FURN_FILL, outline=COL_FURN, w=1)
+
+def wardrobe(x, y, w, h):
+    rect(x, y, x + w, y + h, fill=(240, 238, 232), outline=COL_FURN, w=2)
+    line(x, y + h / 2, x + w, y + h / 2)
+    for i in range(1, 4):
+        line(x + i * w / 4, y, x + i * w / 4, y + h)
+
+def sofa(x, y, w, h):
+    rect(x, y, x + w, y + h, fill=(236, 233, 226), outline=COL_FURN, w=2)
+    rect(x + 3, y + 3, x + w - 3, y + h - 3, fill=None, outline=COL_FURN, w=1)
+    n = max(2, int(w / 22))
+    for i in range(1, n):
+        line(x + i * w / n, y + 3, x + i * w / n, y + h - 3)
+
+def table(x, y, w, h, chairs=0):
+    rect(x, y, x + w, y + h, fill=COL_FURN_FILL, outline=COL_FURN, w=2)
+    if chairs:
+        cw = 11
+        step = w / chairs
+        for i in range(chairs):
+            cx = x + step * (i + 0.5)
+            rect(cx - cw / 2, y - cw - 2, cx + cw / 2, y - 2, fill=None, outline=COL_FURN, w=1)
+            rect(cx - cw / 2, y + h + 2, cx + cw / 2, y + h + cw + 2, fill=None, outline=COL_FURN, w=1)
+
+def armchair(x, y, s=22):
+    rect(x, y, x + s, y + s, fill=(236, 233, 226), outline=COL_FURN, w=2)
+    rect(x + 4, y + 4, x + s - 4, y + s - 4, fill=None, outline=COL_FURN, w=1)
+
+def counter(x, y, w, h, divisions=3, cooktop=False, sink=False):
+    rect(x, y, x + w, y + h, fill=(242, 240, 235), outline=COL_FURN, w=2)
+    for i in range(1, divisions):
+        if w > h:
+            line(x + i * w / divisions, y, x + i * w / divisions, y + h)
+        else:
+            line(x, y + i * h / divisions, x + w, y + i * h / divisions)
+    if cooktop:
+        cx, cy = x + w / 2, y + h / 2
+        for dx in (-5, 5):
+            for dy in (-5, 5):
+                d.ellipse([px(cx + dx) - 4, py(cy + dy) - 4, px(cx + dx) + 4, py(cy + dy) + 4],
+                          outline=COL_FURN, width=2)
+    if sink:
+        rect(x + w * 0.25, y + h * 0.25, x + w * 0.75, y + h * 0.75, fill=None, outline=COL_FURN, w=2)
+
+def car(x, y, w, h):
+    d.rounded_rectangle([px(x), py(y), px(x + w), py(y + h)], radius=14,
+                        fill=(230, 233, 237), outline=COL_FURN, width=2)
+    rect(x + 8, y + h * 0.22, x + w - 8, y + h * 0.42, fill=None, outline=COL_FURN, w=1)
+    rect(x + 8, y + h * 0.6, x + w - 8, y + h * 0.8, fill=None, outline=COL_FURN, w=1)
+
+def wc_pan(x, y):
+    d.rounded_rectangle([px(x), py(y), px(x + 16), py(y + 12)], radius=6, fill=(245, 245, 245), outline=COL_FURN, width=2)
+    d.ellipse([px(x + 3), py(y + 3), px(x + 13), py(y + 9)], outline=COL_FURN, width=1)
+
+def sink(x, y, w=22, h=14):
+    d.rounded_rectangle([px(x), py(y), px(x + w), py(y + h)], radius=5, fill=(248, 248, 248), outline=COL_FURN, width=2)
+    d.ellipse([px(x + 3), py(y + 3), px(x + w - 3), py(y + h - 3)], outline=COL_FURN, width=1)
+
+def bath(x, y, w, h):
+    d.rounded_rectangle([px(x), py(y), px(x + w), py(y + h)], radius=8, fill=(245, 247, 250), outline=COL_FURN, width=2)
+    d.rounded_rectangle([px(x + 3), py(y + 3), px(x + w - 3), py(y + h - 3)], radius=6, outline=COL_FURN, width=1)
+
+def boiler(x, y, r=13):
+    d.ellipse([px(x - r), py(y - r), px(x + r), py(y + r)], fill=(232, 236, 240), outline=COL_FURN, width=2)
+    line(x - r, y, x + r, y)
+
+# спальня 1
+bed(192, 138, 62, 74)
+nightstand(258, 138)
+wardrobe(306, 158, 20, 58)
+# спальня 2
+bed(192, 300, 55, 66)
+nightstand(250, 300)
+wardrobe(306, 300, 20, 52)
+# спальня 3
+bed(342, 138, 70, 74)
+nightstand(416, 138)
+wardrobe(472, 148, 24, 60)
+# гостиная
+sofa(506, 212, 104, 26)
+armchair(508, 248)
+armchair(508, 276)
+table(560, 300, 46, 28)
+sofa(692, 300, 26, 92)
+table(578, 372, 78, 42, chairs=3)
+# кухня
+counter(566, 486, 152, 20, divisions=4, cooktop=True)
+counter(703, 512, 18, 66, divisions=3, sink=True)
+rect(676, 620, 716, 641, fill=(240, 240, 242), outline=COL_FURN, w=2)
+rect(600, 620, 634, 641, fill=(240, 240, 242), outline=COL_FURN, w=2)
+# санузел 5
+bath(420, 290, 46, 22)
+sink(474, 292)
+wc_pan(474, 348)
+# WC 6
+wc_pan(452, 398)
+sink(424, 452, 18, 12)
+# WC 10
+wc_pan(506, 495)
+sink(506, 620, 18, 12)
+# котельная
+boiler(352, 540, 11)
+boiler(352, 575, 11)
+rect(386, 560, 426, 580, fill=(235, 236, 240), outline=COL_FURN, w=2)
+# прихожая
+rect(432, 604, 456, 640, fill=(240, 238, 232), outline=COL_FURN, w=2)
+# гараж
+car(200, 455, 66, 128)
+rect(300, 470, 326, 560, fill=(240, 238, 232), outline=COL_FURN, w=2)   # стеллаж
+# гостиная: ТВ-зона и ковёр
+rect(690, 215, 720, 285, fill=(238, 236, 231), outline=COL_FURN, w=2)
+
+# ---------- иконки устройств ----------
+CAT = {
+    "net":  (41, 79, 137),
+    "sec":  (190, 62, 50),
+    "cli":  (24, 122, 140),
+    "wat":  (36, 120, 186),
+    "gas":  (206, 106, 12),
+    "lgt":  (198, 138, 30),
+    "ui":   (110, 76, 168),
+    "lock": (72, 72, 78),
+    "kit":  (166, 70, 122),
+}
+
+def glyph(kind, cx, cy, s=1.0):
+    """Рисует пиктограмму белым цветом; cx, cy — пиксельные координаты, размер ~17*s."""
+    w = (255, 255, 255)
+    lw = max(2, int(2 * s))
+    r = 9 * s
+    if kind == "camera":
+        d.rounded_rectangle([cx - r, cy - r * 0.62, cx + r, cy + r * 0.62], radius=int(3 * s), outline=w, width=lw)
+        d.ellipse([cx - r * 0.34, cy - r * 0.34, cx + r * 0.34, cy + r * 0.34], outline=w, width=lw)
+        d.line([cx + r * 0.5, cy - r * 0.62, cx + r, cy - r], fill=w, width=lw)
+    elif kind == "tablet":
+        d.rounded_rectangle([cx - r * 0.7, cy - r, cx + r * 0.7, cy + r], radius=int(2.5 * s), outline=w, width=lw)
+        d.line([cx - r * 0.4, cy + r * 0.62, cx + r * 0.4, cy + r * 0.62], fill=w, width=lw)
+    elif kind == "server":
+        d.rounded_rectangle([cx - r * 0.75, cy - r, cx + r * 0.75, cy + r], radius=int(2 * s), outline=w, width=lw)
+        for i in (-0.45, 0, 0.45):
+            d.line([cx - r * 0.45, cy + r * i, cx + r * 0.45, cy + r * i], fill=w, width=max(2, int(1.6 * s)))
+    elif kind == "router":
+        d.rounded_rectangle([cx - r, cy - r * 0.1, cx + r, cy + r * 0.8], radius=int(2 * s), outline=w, width=lw)
+        d.line([cx - r * 0.5, cy - r * 0.1, cx - r * 0.5, cy - r], fill=w, width=lw)
+        d.line([cx + r * 0.5, cy - r * 0.1, cx + r * 0.5, cy - r], fill=w, width=lw)
+    elif kind == "hub":
+        d.rounded_rectangle([cx - r * 0.8, cy - r * 0.8, cx + r * 0.8, cy + r * 0.8], radius=int(3 * s), outline=w, width=lw)
+        d.ellipse([cx - r * 0.28, cy - r * 0.28, cx + r * 0.28, cy + r * 0.28], fill=w)
+    elif kind == "ap":
+        d.arc([cx - r * 1.1, cy - r * 0.6, cx + r * 1.1, cy + r * 1.2], 180, 360, fill=w, width=lw)
+        d.line([cx - r, cy + r * 0.45, cx + r, cy + r * 0.45], fill=w, width=lw)
+        d.arc([cx - r * 0.55, cy - r * 0.15, cx + r * 0.55, cy + r * 0.45], 180, 360, fill=w, width=max(2, int(1.5 * s)))
+    elif kind == "sensor":
+        d.rounded_rectangle([cx - r * 0.8, cy - r * 0.8, cx + r * 0.5, cy + r * 0.8], radius=int(2 * s), outline=w, width=lw)
+        d.arc([cx + r * 0.3, cy - r * 0.6, cx + r * 1.1, cy + r * 0.2], 270, 90, fill=w, width=max(2, int(1.5 * s)))
+        d.arc([cx + r * 0.5, cy - r * 0.9, cx + r * 1.5, cy + r * 0.5], 270, 90, fill=w, width=max(2, int(1.5 * s)))
+    elif kind == "lamp":
+        d.ellipse([cx - r * 0.6, cy - r * 0.95, cx + r * 0.6, cy + r * 0.25], outline=w, width=lw)
+        d.line([cx - r * 0.4, cy + r * 0.5, cx + r * 0.4, cy + r * 0.5], fill=w, width=lw)
+        d.line([cx - r * 0.3, cy + r * 0.85, cx + r * 0.3, cy + r * 0.85], fill=w, width=lw)
+    elif kind == "thermo":
+        d.ellipse([cx - r * 0.85, cy - r * 0.85, cx + r * 0.85, cy + r * 0.85], outline=w, width=lw)
+        d.line([cx, cy + r * 0.5, cx + r * 0.35, cy - r * 0.35], fill=w, width=lw)
+    elif kind == "water":
+        d.polygon([(cx, cy - r * 1.05), (cx + r * 0.75, cy + r * 0.25), (cx + r * 0.45, cy + r * 0.85),
+                   (cx - r * 0.45, cy + r * 0.85), (cx - r * 0.75, cy + r * 0.25)], outline=w, width=lw)
+    elif kind == "fire":
+        d.polygon([(cx, cy - r * 1.1), (cx + r * 0.6, cy - r * 0.1), (cx + r * 0.85, cy + r * 0.6),
+                   (cx, cy + r * 0.95), (cx - r * 0.85, cy + r * 0.6), (cx - r * 0.45, cy - r * 0.25)],
+                  outline=w, width=lw)
+        d.line([cx, cy - r * 0.1, cx, cy + r * 0.55], fill=w, width=lw)
+    elif kind == "lock":
+        d.rounded_rectangle([cx - r * 0.75, cy - r * 0.15, cx + r * 0.75, cy + r * 0.85], radius=int(2 * s), outline=w, width=lw)
+        d.arc([cx - r * 0.5, cy - r * 1.0, cx + r * 0.5, cy + r * 0.15], 180, 360, fill=w, width=lw)
+    elif kind == "mic":
+        d.rounded_rectangle([cx - r * 0.38, cy - r * 1.0, cx + r * 0.38, cy + r * 0.25], radius=int(4 * s), outline=w, width=lw)
+        d.arc([cx - r * 0.75, cy - r * 0.35, cx + r * 0.75, cy + r * 0.75], 0, 180, fill=w, width=lw)
+        d.line([cx, cy + r * 0.75, cx, cy + r * 1.05], fill=w, width=lw)
+    elif kind == "speaker":
+        d.rounded_rectangle([cx - r * 0.65, cy - r * 1.0, cx + r * 0.65, cy + r * 1.0], radius=int(2 * s), outline=w, width=lw)
+        d.ellipse([cx - r * 0.3, cy + r * 0.2, cx + r * 0.3, cy + r * 0.8], outline=w, width=max(2, int(1.5 * s)))
+        d.ellipse([cx - r * 0.16, cy - r * 0.72, cx + r * 0.16, cy - r * 0.4], fill=w)
+    elif kind == "socket":
+        d.rounded_rectangle([cx - r * 0.85, cy - r * 0.85, cx + r * 0.85, cy + r * 0.85], radius=int(3 * s), outline=w, width=lw)
+        d.line([cx - r * 0.3, cy - r * 0.2, cx - r * 0.3, cy + r * 0.2], fill=w, width=lw)
+        d.line([cx + r * 0.3, cy - r * 0.2, cx + r * 0.3, cy + r * 0.2], fill=w, width=lw)
+    elif kind == "kitchen":
+        d.arc([cx - r * 0.8, cy - r * 0.85, cx + r * 0.4, cy + r * 0.35], 180, 360, fill=w, width=lw)
+        d.line([cx - r * 0.8, cy - r * 0.25, cx - r * 0.8, cy + r * 0.7], fill=w, width=lw)
+        d.line([cx - r * 0.8, cy + r * 0.7, cx + r * 0.75, cy + r * 0.7], fill=w, width=lw)
+        d.line([cx + r * 0.4, cy - r * 0.25, cx + r * 0.75, cy + r * 0.25], fill=w, width=lw)
+
+ICON = {
+    "camera": "camera", "tablet": "tablet", "server": "server", "router": "router",
+    "hub": "hub", "ap": "ap", "sensor": "sensor", "lamp": "lamp", "thermo": "thermo",
+    "water": "water", "fire": "fire", "lock": "lock", "mic": "mic", "speaker": "speaker",
+    "socket": "socket", "kitchen": "kitchen",
+}
+
+R_ICON = 15
+
+def draw_icon(kind, ux, uy, count=1, cat="net"):
+    cx, cy = px(ux), py(uy)
+    r = R_ICON
+    d.ellipse([cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2], fill="white")
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=CAT[cat], outline="white", width=2)
+    glyph(kind, cx, cy, s=1.0)
+    if count > 1:
+        bx, by = cx + r - 1, cy - r + 1
+        d.ellipse([bx - 12, by - 12, bx + 12, by + 12], fill="white", outline=CAT[cat], width=2)
+        t = str(count)
+        bb = d.textbbox((0, 0), t, font=F_NUM)
+        d.text((bx - (bb[2] - bb[0]) / 2, by - (bb[3] - bb[1]) / 2 - bb[1]), t, font=F_NUM, fill=CAT[cat])
+
+# (тип, x, y, количество, категория)
+DEV = [
+    # 1 спальня
+    ("camera", 197, 150, 1, "sec"), ("sensor", 212, 262, 2, "sec"),
+    ("lamp", 252, 262, 1, "lgt"), ("thermo", 292, 262, 1, "cli"),
+    # 2 спальня
+    ("sensor", 210, 402, 2, "sec"), ("lamp", 250, 402, 1, "lgt"),
+    ("thermo", 292, 402, 1, "cli"), ("tablet", 306, 322, 1, "ui"),
+    ("mic", 306, 370, 1, "ui"),   # 2 спальня
+    # 3 спальня
+    ("camera", 345, 140, 1, "sec"), ("ap", 480, 145, 1, "net"),
+    ("sensor", 362, 266, 2, "sec"), ("lamp", 402, 266, 1, "lgt"),
+    ("thermo", 442, 266, 1, "cli"), ("mic", 478, 266, 1, "ui"),
+    # 4 коридор
+    ("sensor", 342, 302, 1, "sec"), ("lamp", 400, 302, 1, "lgt"),
+    ("mic", 300, 150, 1, "ui"),   # 1 спальня
+    # 5 санузел
+    ("water", 482, 322, 2, "wat"), ("lamp", 424, 372, 1, "lgt"),
+    # 6 WC
+    ("water", 424, 400, 1, "wat"), ("lamp", 488, 400, 1, "lgt"),
+    ("sensor", 424, 462, 1, "sec"),
+    # 7 гараж
+    ("lock", 306, 440, 1, "lock"), ("camera", 196, 440, 1, "sec"),
+    ("sensor", 240, 440, 1, "sec"), ("socket", 300, 620, 1, "lgt"),
+    ("lamp", 196, 620, 1, "lgt"), ("water", 240, 620, 1, "wat"),
+    # 8 котельная
+    ("hub", 348, 500, 1, "net"), ("fire", 390, 500, 1, "gas"),
+    ("sensor", 424, 500, 1, "sec"), ("server", 348, 622, 1, "net"),
+    ("router", 392, 622, 1, "net"), ("water", 424, 622, 1, "wat"),
+    # 9 прихожая
+    ("lock", 440, 498, 1, "lock"), ("tablet", 470, 498, 1, "ui"),
+    ("mic", 470, 542, 1, "ui"), ("lamp", 440, 542, 1, "lgt"),
+    ("sensor", 442, 612, 1, "sec"),
+    # 10 WC
+    ("water", 512, 495, 1, "wat"), ("lamp", 546, 495, 1, "lgt"),
+    ("sensor", 512, 630, 1, "sec"),
+    # 11 кухня
+    ("fire", 570, 520, 1, "gas"), ("water", 622, 520, 2, "wat"),
+    ("lamp", 570, 560, 1, "lgt"), ("thermo", 690, 560, 1, "cli"),
+    ("socket", 645, 560, 1, "lgt"), ("tablet", 576, 626, 1, "ui"),
+    ("mic", 650, 626, 1, "ui"), ("kitchen", 700, 626, 3, "kit"),
+    # 12 гостиная
+    ("ap", 516, 240, 1, "net"), ("lamp", 700, 240, 2, "lgt"),
+    ("thermo", 640, 240, 1, "cli"), ("tablet", 516, 330, 1, "ui"),
+    ("sensor", 616, 462, 2, "sec"), ("mic", 668, 462, 1, "ui"),   # гостиная
+    ("socket", 700, 440, 1, "lgt"),
+    # 13 терраса верхняя
+    ("camera", 878, 72, 1, "sec"), ("sensor", 700, 72, 1, "sec"),
+    ("lamp", 622, 178, 1, "lgt"), ("socket", 858, 180, 1, "lgt"),
+    # 14 терраса нижняя
+    ("camera", 350, 688, 1, "sec"), ("sensor", 452, 662, 1, "sec"),
+    ("lamp", 690, 688, 1, "lgt"), ("lock", 618, 688, 1, "lock"),
+]
+
+for kind, x, y, cnt, cat in DEV:
+    draw_icon(kind, x, y, cnt, cat)
+
+# ---------- подписи помещений ----------
+def room_label(n, name, area, lx, ly):
+    cx = px(lx)
+    cy = py(ly)
+    txt1 = name
+    txt2 = area
+    b1 = d.textbbox((0, 0), txt1, font=F_ROOM)
+    b2 = d.textbbox((0, 0), txt2, font=F_AREA)
+    wmax = max(b1[2] - b1[0], b2[2] - b2[0]) + 26
+    hgt = 54
+    d.rounded_rectangle([cx - wmax / 2, cy - hgt / 2, cx + wmax / 2, cy + hgt / 2],
+                        radius=8, fill=(255, 255, 255), outline=(205, 205, 205))
+    d.text((cx - (b1[2] - b1[0]) / 2, cy - 20 - b1[1]), txt1, font=F_ROOM, fill=(35, 35, 38))
+    d.text((cx - (b2[2] - b2[0]) / 2, cy + 5 - b2[1]), txt2, font=F_AREA, fill=(105, 105, 110))
+    # номер комнаты
+    r = 15
+    d.ellipse([cx - wmax / 2 - r + 2, cy - r, cx - wmax / 2 + r + 2, cy + r], fill=(235, 235, 238),
+              outline=(150, 150, 158), width=2)
+    t = str(n)
+    bb = d.textbbox((0, 0), t, font=F_BADGE)
+    d.text((cx - wmax / 2 + 2 - (bb[2] - bb[0]) / 2, cy - (bb[3] - bb[1]) / 2 - bb[1]), t,
+           font=F_BADGE, fill=(70, 70, 78))
+
+for n, (x0, y0, x1, y1, fill, name, area, lx, ly) in ROOMS.items():
+    room_label(n, name, area, lx, ly)
+
+# ---------- заголовок ----------
+d.text((50, 30), "План 1 этажа — устройства умного дома", font=F_TITLE, fill=(25, 26, 30))
+d.text((52, 88), "Коттедж 14 550 × 13 580 мм · 14 помещений · управление ИИ-агентом Claude, "
+                  "голос — локальные микрофоны и колонки в каждой комнате", font=F_SUB, fill=(95, 96, 102))
+
+# ---------- легенда справа ----------
+LX = 2330
+d.text((LX, 150), "Условные обозначения", font=F_LEGB, fill=(30, 30, 34))
+
+LEGEND = [
+    ("router", "Роутер (Wi-Fi, VPN)", "net"),
+    ("server", "Сервер умного дома", "net"),
+    ("hub", "Хаб Zigbee", "net"),
+    ("ap", "Точка доступа Wi-Fi", "net"),
+    ("tablet", "Планшет Xiaomi Pad 7", "ui"),
+    ("mic", "Микрофон + колонка (голос)", "ui"),
+    ("camera", "Камера", "sec"),
+    ("sensor", "Датчик движения / открытия", "sec"),
+    ("lock", "Умный замок / ворота", "lock"),
+    ("lamp", "Умный свет", "lgt"),
+    ("socket", "Умная розетка / реле", "lgt"),
+    ("thermo", "Терморегулятор", "cli"),
+    ("water", "Датчик протечки / кран", "wat"),
+    ("fire", "Датчик газа и дыма", "gas"),
+    ("kitchen", "Кухонная техника", "kit"),
+]
+y = 205
+for kind, name, cat in LEGEND:
+    cx, cy = LX + 24, y + 16
+    r = 17
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=CAT[cat], outline="white", width=2)
+    glyph(kind, cx, cy, s=1.0)
+    d.text((LX + 58, cy - 13), name, font=F_LEG, fill=(45, 45, 50))
+    y += 55
+
+# пояснения внизу легенды
+d.text((LX, y + 24), "Цифра в углу значка — количество", font=F_LEG, fill=(90, 90, 96))
+d.text((LX, y + 58), "таких устройств в помещении.", font=F_LEG, fill=(90, 90, 96))
+d.text((LX, y + 110), "Номера комнат: 1–3 спальни, 4 коридор,", font=F_LEG, fill=(90, 90, 96))
+d.text((LX, y + 144), "5 санузел, 6 WC, 7 гараж, 8 котельная,", font=F_LEG, fill=(90, 90, 96))
+d.text((LX, y + 178), "9 прихожая, 10 WC, 11 кухня, 12 гостиная,", font=F_LEG, fill=(90, 90, 96))
+d.text((LX, y + 212), "13–14 террасы.", font=F_LEG, fill=(90, 90, 96))
 
 img.save("/home/user/SmartHome/output/План_1_этажа_Умный_дом.png")
 print("saved", img.size)
