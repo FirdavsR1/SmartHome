@@ -203,7 +203,19 @@
     html += '<p class="muted" style="font-size:11.5px;margin:4px 0 0">ID: ' + esc(d.id) +
       " · категория: " + esc(d.cat) + " · помещение: " + r.num + "</p>";
 
+    var sib = d.grp ? S.devices.filter(function (x) { return x.grp === d.grp; }) : [d];
+    if (sib.length > 1) {
+      html = '<div class="grp"><h4>На этом значке схемы — ' + sib.length + " шт.</h4>" +
+        '<div class="sibs">' + sib.map(function (x, i) {
+          return '<button class="sib' + (x.id === d.id ? " on" : "") + '" data-sib="' + esc(x.id) +
+            '">' + (i + 1) + "</button>";
+        }).join("") + "</div></div>" + html;
+    }
+
     $("i-body").innerHTML = html;
+    $("i-body").querySelectorAll("[data-sib]").forEach(function (b) {
+      b.addEventListener("click", function () { App.select(b.getAttribute("data-sib")); });
+    });
     $("inspector").classList.remove("hidden");
 
     $("i-body").querySelectorAll("[data-f]").forEach(function (el) {

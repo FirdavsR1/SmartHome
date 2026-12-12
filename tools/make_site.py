@@ -18,6 +18,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = "/home/user/SmartHome/docs/data/house.js"
 
 # План, который прислал автор работы (Visio). Если файла нет — берём plan_data.
+IMG_PATH = os.path.join(HERE, "plan_image.json")
+PLAN_IMG = None
+if os.path.exists(IMG_PATH):
+    with open(IMG_PATH, encoding="utf-8") as f:
+        PLAN_IMG = json.load(f)
+
 VD_PATH = os.path.join(HERE, "plan_vsdx.json")
 VD = None
 if os.path.exists(VD_PATH):
@@ -216,6 +222,7 @@ def add(kind, x, y, room=None, label=None, extra_cfg=None, suffix=""):
         "id": did, "code": code, "type": kind, "cat": cat,
         "room": room, "name": "%s — %s%s" % (name, ROOM_NAME.get(room, "?"), suffix),
         "model": model, "proto": proto, "x": x, "y": y,
+        "grp": None, "gq": 1, "gx": x, "gy": y, "icon": 0,
         "cfg": cfg,
     })
     return devices[-1]
@@ -235,37 +242,49 @@ if VD is None:
 
 # устройства из присланного плана Visio: значок + количество на значке
 if VD is not None:
-    for it in VD["devices"]:
+    for gi, it in enumerate(VD["devices"]):
         q = int(it.get("qty") or 1)
         x, y = it["x"], it["y"]
+        made = []
         if q == 1:
-            add(it["kind"], x, y)
+            made.append(add(it["kind"], x, y))
         else:
             r = 300
-            for i in range(q):
-                a = -math.pi / 2 + 2 * math.pi * i / q
-                add(it["kind"], int(x + r * math.cos(a)), int(y + r * math.sin(a)))
-    for it in VD["end"]:
-        add(it["kind"], it["x"], it["y"])
+            for k in range(q):
+                a = -math.pi / 2 + 2 * math.pi * k / q
+                made.append(add(it["kind"], int(x + r * math.cos(a)),
+                                int(y + r * math.sin(a))))
+        for d in made:
+            d.update(grp="g%d" % gi, gq=q, gx=x, gy=y, icon=1)
+    for gi, it in enumerate(VD["end"]):
+        d = add(it["kind"], it["x"], it["y"])
+        d.update(grp="e%d" % gi, gq=1, gx=it["x"], gy=it["y"], icon=1)
 
 # три привода крана в котельной (группа E сметы) — у ввода воды
-for i, (dx, dy) in enumerate([(-380, -260), (-380, 260), (0, 520)]):
-    add("valve", 4600 + dx, 10000 + dy, room=8, suffix=" (ввод воды)")
+VALVES = []
+for x, y in [(4750, 11250), (4750, 11600), (4750, 11950)]:
+    VALVES.append(add("valve", x, y, room=8, suffix=" (ввод воды)"))
 
 # четвёртый привод крана (группа E сметы)
-add("valve", 4600, 10520, room=8, suffix=" (ввод воды)")
+VALVES.append(add("valve", 5100, 11950, room=8, suffix=" (ввод воды)"))
+for d in VALVES:
+    d.update(grp="valves", gq=len(VALVES), gx=4620, gy=11600)
 
 # сетевое оборудование, которого нет на плане, но без него нет сети
 net_extra = [
-    ("switch", 3420, 9500, 7, " (шкаф в гараже)"),
-    ("ont", 3420, 10050, 7, " (шкаф в гараже)"),
-    ("ups", 3420, 10600, 7, " (шкаф в гараже)"),
-    ("server", 3420, 11150, 7, " (шкаф в гараже)"),
-    ("nvr", 3420, 11700, 7, " (шкаф в гараже)"),
+    ("switch", 5950, 11250, 8, " (шкаф автоматики)"),
+    ("ups",    5950, 11600, 8, " (шкаф автоматики)"),
+    ("server", 5950, 11950, 8, " (шкаф автоматики)"),
+    ("ont",    6300, 11250, 8, " (шкаф автоматики)"),
+    ("nvr",    6300, 11600, 8, " (шкаф автоматики)"),
 ]
+RACK = []
 for kind, x, y, room, suf in net_extra:
     d = add(kind, x, y, room=room, suffix=suf)
+    RACK.append(d)
     d["cfg"].update(vlan=10, ip="", mask="255.255.255.0", gw="192.168.10.1")
+for d in RACK:
+    d.update(grp="rack", gq=len(RACK), gx=5800, gy=11700)
 
 NET_CFG = {
     "switch": dict(ip="192.168.10.2", ports=8, poe_budget=64, poe_used=41,
@@ -460,6 +479,7 @@ HOUSE = {
               for k, v in TYPES.items()},
     "colors": CAT_COLOR,
     "legend": [[a, b, c] for a, b, c in P.LEGEND],
+    "planImg": ({"src": PLAN_IMG["src"], "mm": PLAN_IMG["mm"]} if PLAN_IMG else None),
     "provider": PROVIDER, "vlans": VLANS, "wifi": WIFI, "vpn": VPN,
     "scenarios": SCENARIOS, "budget": BUDGET, "budget_total": BUDGET_TOTAL,
 }

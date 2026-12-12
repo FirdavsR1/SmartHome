@@ -4,6 +4,7 @@
 Нужно, чтобы симулятор открывался двойным щелчком на любом ПК — без сервера,
 без GitHub Pages и без папок: CSS, скрипты и данные дома внутри файла.
 """
+import base64
 import os
 import re
 
@@ -18,6 +19,17 @@ def read(p):
 
 html = read("index.html")
 
+# картинка плана внутрь файла — data URI
+img_path = os.path.join(ROOT, "img", "plan.jpg")
+if os.path.exists(img_path):
+    with open(img_path, "rb") as f:
+        uri = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode("ascii")
+    for name in ("data/house.js",):
+        pass
+    HOUSE_ASIDE = uri
+else:
+    HOUSE_ASIDE = None
+
 # css → <style>
 css = read("css/style.css")
 html = re.sub(r'<link rel="stylesheet" href="css/style\.css">',
@@ -27,6 +39,8 @@ html = re.sub(r'<link rel="stylesheet" href="css/style\.css">',
 order = ["data/house.js", "js/store.js", "js/plan.js", "js/net.js", "js/scen.js", "js/app.js"]
 for name in order:
     code = read(name)
+    if name == "data/house.js" and HOUSE_ASIDE:
+        code = code.replace('"img/plan.jpg"', '"' + HOUSE_ASIDE + '"')
     if "</script" in code:
         raise SystemExit("в %s есть </script> — так инлайнить нельзя" % name)
     tag = '<script src="%s"></script>' % name

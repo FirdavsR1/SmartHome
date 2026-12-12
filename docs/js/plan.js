@@ -3,7 +3,12 @@
 (function () {
   "use strict";
 
-  var BASE = { x: -700, y: -2300, w: 21000, h: 18200 };
+  var BASE = (function () {
+    var m = window.HOUSE.planImg && window.HOUSE.planImg.mm;
+    if (m) return { x: m[0] - 350, y: m[1] - 350, w: m[2] - m[0] + 700, h: m[3] - m[1] + 700 };
+    return { x: -700, y: -2300, w: 21000, h: 18200 };
+  })();
+  var RASTER = !!window.HOUSE.planImg;
   var view = { x: BASE.x, y: BASE.y, w: BASE.w, h: BASE.h };
   var host = null;
 
@@ -116,35 +121,83 @@
     return out;
   }
 
+  /* группы: один значок схемы = одна кликабельная метка */
+  function devGroups() {
+    var S = window.S, map = {}, order = [];
+    S.devices.forEach(function (d) {
+      var k = d.grp || ("s:" + d.id);
+      if (!map[k]) {
+        map[k] = { key: k, devs: [], icon: !!d.icon,
+                   x: d.gx != null ? d.gx : d.x, y: d.gy != null ? d.gy : d.y };
+        order.push(map[k]);
+      }
+      map[k].devs.push(d);
+    });
+    return order;
+  }
+
   function devicesSvg() {
     var S = window.S;
-    return S.devices.map(function (d) {
-      var c = d.cfg, cls = "dev";
-      var color = S.catColor(d.cat);
-      var on = S.isOn(d);
-      if (on === false) cls += " off";
-      if (c.leak === 1 || c.alarm === 1) cls += " alarm";
-      else if (on === true && (d.type === "lamp" || d.type === "switch")) cls += " live";
-      if (S.selected === d.id) cls += " selected";
-      var ring = "";
-      if (S.selected === d.id) ring += '<circle r="500" fill="none" stroke="#2f6feb" stroke-width="90" stroke-dasharray="150 120"/>';
-      if (c.leak === 1 || c.alarm === 1) ring = '<circle class="ring" r="540" fill="none" stroke="#c0392b" stroke-width="70"/>';
-      else if (d.type === "lamp" && on) ring = '<circle r="470" fill="#e3a008" opacity="0.18"/>';
-      return '<g class="' + cls + '" data-dev="' + d.id + '" transform="translate(' + n(d.x) + ',' + n(d.y) + ')">' +
-        ring +
-        '<circle r="272" fill="' + color + '" stroke="#ffffff" stroke-width="38"/>' +
-        '<text y="92" text-anchor="middle" font-size="228" font-weight="700" fill="#fff" font-family="Segoe UI, Arial, sans-serif">' +
-        esc(d.code) + "</text>" +
-        '<title>' + esc(d.name) + " — " + esc(d.model) + "</title></g>";
+    return devGroups().map(function (g) {
+      var d0 = g.devs[0], color = S.catColor(d0.cat);
+      var cls = "dev" + (RASTER ? " hot" : "");
+      var sel = false, alarm = false, live = false;
+      g.devs.forEach(function (d) {
+        if (S.selected === d.id) sel = true;
+        if (d.cfg.leak === 1 || d.cfg.alarm === 1) alarm = true;
+        if (S.isOn(d) === true && (d.type === "lamp" || d.type === "switch")) live = true;
+      });
+      if (sel) cls += " selected";
+      if (alarm) cls += " alarm";
+      var ring = "", marker;
+      if (RASTER) {
+        if (g.icon) {
+          var st = alarm ? "#c0392b" : sel ? "#2f6feb" : live ? "#e3a008" : color;
+          ring += '<circle class="halo" r="330" fill="none" stroke="' + st +
+            '" stroke-width="' + (alarm || sel ? 85 : 60) + '" opacity="' +
+            (alarm || sel ? 1 : 0.7) + '"' + (sel ? ' stroke-dasharray="130 90"' : "") + "/>";
+          if (alarm) ring += '<circle class="ring" r="470" fill="none" stroke="#c0392b" stroke-width="60"/>';
+        } else {
+          marker = '<circle class="dot" r="' + (alarm ? 210 : 175) + '" fill="' +
+            (alarm ? "#c0392b" : color) + '" stroke="#ffffff" stroke-width="45"/>' +
+            '<text y="58" text-anchor="middle" font-size="160" font-weight="700" fill="#fff" ' +
+            'font-family="Segoe UI, Arial, sans-serif">' +
+            (g.devs.length > 1 ? "×" + g.devs.length : esc(d0.code)) + "</text>";
+        }
+        cls += " hovers";
+        return '<g class="' + cls + '" data-dev="' + g.devs[0].id + '" data-grp="' + g.key +
+          '" transform="translate(' + n(g.x) + ',' + n(g.y) + ')">' + (ring || "") +
+          (marker || '<circle class="hit" r="330" fill="rgba(255,255,255,0.001)" stroke="none"/>') +
+          '<title>' + esc(d0.name) + (g.devs.length > 1 ? " (+ ещё " + (g.devs.length - 1) + ")" : "") +
+          " — " + esc(d0.model) + "</title></g>";
+      }
+      if (sel) ring += '<circle r="520" fill="none" stroke="#2f6feb" stroke-width="80" stroke-dasharray="150 120"/>';
+      if (alarm) ring += '<circle class="ring" r="560" fill="none" stroke="#c0392b" stroke-width="80"/>';
+      else if (live) ring += '<circle r="470" fill="#e3a008" opacity="0.18"/>';
+      marker = '<circle r="272" fill="' + color + '" stroke="#ffffff" stroke-width="38"/>' +
+        '<text y="92" text-anchor="middle" font-size="228" font-weight="700" fill="#fff" ' +
+        'font-family="Segoe UI, Arial, sans-serif">' + esc(d0.code) + "</text>";
+      return '<g class="' + cls + '" data-dev="' + g.devs[0].id + '" data-grp="' + g.key +
+        '" transform="translate(' + n(g.x) + ',' + n(g.y) + ')">' + ring + marker +
+        '<title>' + esc(d0.name) + " — " + esc(d0.model) + "</title></g>";
     }).join("");
   }
 
+  function planImageSvg() {
+    var p = window.S.house.planImg, m = p.mm;
+    return '<image href="' + p.src + '" x="' + m[0] + '" y="' + m[1] + '" width="' +
+      (m[2] - m[0]) + '" height="' + (m[3] - m[1]) + '" preserveAspectRatio="none"/>';
+  }
+
   function svgMarkup() {
+    var body = RASTER
+      ? planImageSvg() + devicesSvg()
+      : roomsSvg() + furnitureSvg() + terraceSvg() + wallsSvg() + windowsSvg() +
+        doorsSvg() + devicesSvg() + labelsSvg();
     return '<svg id="plan" viewBox="' + n(view.x) + " " + n(view.y) + " " + n(view.w) + " " +
       n(view.h) + '" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">' +
-      '<rect x="-4000" y="-4000" width="40000" height="40000" fill="#ffffff"/>' +
-      '<g class="world">' + roomsSvg() + furnitureSvg() + terraceSvg() +
-      wallsSvg() + windowsSvg() + doorsSvg() + devicesSvg() + labelsSvg() + "</g></svg>";
+      '<rect x="-6000" y="-6000" width="60000" height="60000" fill="#ffffff"/>' +
+      '<g class="world">' + body + "</g></svg>";
   }
 
   /* ─────────────────────────────── масштаб и сдвиг */

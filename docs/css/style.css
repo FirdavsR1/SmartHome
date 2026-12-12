@@ -271,3 +271,16 @@ tbody tr:hover{background:#f7faff;cursor:pointer}
 .dev.alarm .ring{animation:pulse 1.15s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(1.2)}}
 .dev.selected circle{stroke:#2f6feb}
+
+/* ── план картинкой: невидимые точки-хотспоты ───────── */
+.dev.hot circle.dot{transition:r .1s}
+.dev.hot circle.hit{fill:rgba(255,255,255,0.001);stroke:none}
+.dev.hot:hover circle.dot{r:230;stroke:#2f6feb;stroke-width:60}
+.dev.hot.selected circle.dot{stroke:#2f6feb;stroke-width:70}
+
+/* ── переключатель устройств одной группы ───────────── */
+.sibs{display:flex;gap:6px;flex-wrap:wrap}
+.sib{width:30px;height:28px;border-radius:7px;border:1px solid var(--line);background:#fff;
+     font:600 12px/1 var(--ui);color:var(--ink2);cursor:pointer}
+.sib:hover{border-color:#9db6e8}
+.sib.on{background:#2f6feb;border-color:#2f6feb;color:#fff}
