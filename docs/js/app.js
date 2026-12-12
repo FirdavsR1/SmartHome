@@ -373,7 +373,9 @@
   renderEvents();
   var restored = S.load();
   S.log_(restored ? "info" : "ok",
-    restored ? "Загружены сохранённые настройки (localStorage)" : "Дом как в проекте: 105 устройств, 4 VLAN, 11 сценариев");
+    restored ? "Загружены сохранённые настройки (localStorage)"
+      : "Дом как в проекте: " + S.devices.length + " устройств, " + S.cfg.vlans.length +
+        " VLAN, " + S.scen.length + " сценариев");
   refresh();
   App.tab("plan");
 })();

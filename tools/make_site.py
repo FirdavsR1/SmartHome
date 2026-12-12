@@ -14,7 +14,15 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plan_data as P
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = "/home/user/SmartHome/docs/data/house.js"
+
+# План, который прислал автор работы (Visio). Если файла нет — берём plan_data.
+VD_PATH = os.path.join(HERE, "plan_vsdx.json")
+VD = None
+if os.path.exists(VD_PATH):
+    with open(VD_PATH, encoding="utf-8") as f:
+        VD = json.load(f)
 
 # ---------------------------------------------------------------- типы
 # код для значка на плане, название, модель, интерфейс, категория
@@ -48,6 +56,18 @@ TYPES = {
 }
 
 CAT_COLOR = {k: "#%02x%02x%02x" % v for k, v in P.CAT.items()}
+
+# ---------------------------------------------------------------- мебель
+if VD:
+    P.FURN = []
+    for it in VD["furniture"]:
+        x0, y0, x1, y1 = it["box"]
+        if (x1 - x0) < 70 or (y1 - y0) < 70:
+            continue
+        if it.get("round"):
+            P.FURN.append(["ellipse", (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2])
+        else:
+            P.FURN.append(["rect", x0, y0, x1, y1])
 
 # ---------------------------------------------------------------- помещения
 rooms = []
@@ -202,30 +222,35 @@ def add(kind, x, y, room=None, label=None, extra_cfg=None, suffix=""):
 
 
 # ---------------------------------------------------------------- точки схемы
-for kind, x, y, qty, _cat in P.DEV:
-    if qty == 1:
-        add(kind, x, y)
-    else:
-        r = 300
-        for i in range(qty):
-            a = -math.pi / 2 + 2 * math.pi * i / qty
-            add(kind, int(x + r * math.cos(a)) if qty > 1 else x,
-                int(y + r * math.sin(a)) if qty > 1 else y)
+if VD is None:
+  for kind, x, y, qty, _cat in P.DEV:
+      if qty == 1:
+          add(kind, x, y)
+      else:
+          r = 300
+          for i in range(qty):
+              a = -math.pi / 2 + 2 * math.pi * i / qty
+              add(kind, int(x + r * math.cos(a)) if qty > 1 else x,
+                  int(y + r * math.sin(a)) if qty > 1 else y)
+
+# устройства из присланного плана Visio: значок + количество на значке
+if VD is not None:
+    for it in VD["devices"]:
+        q = int(it.get("qty") or 1)
+        x, y = it["x"], it["y"]
+        if q == 1:
+            add(it["kind"], x, y)
+        else:
+            r = 300
+            for i in range(q):
+                a = -math.pi / 2 + 2 * math.pi * i / q
+                add(it["kind"], int(x + r * math.cos(a)), int(y + r * math.sin(a)))
+    for it in VD["end"]:
+        add(it["kind"], it["x"], it["y"])
 
 # три привода крана в котельной (группа E сметы) — у ввода воды
 for i, (dx, dy) in enumerate([(-380, -260), (-380, 260), (0, 520)]):
     add("valve", 4600 + dx, 10000 + dy, room=8, suffix=" (ввод воды)")
-
-# голосовые зоны в спальнях (в отчёте — 6 зон: спальни 1–3, коридор, кухня, гостиная)
-for i, (x, y, room) in enumerate([(5200, 2500, 1), (3500, 6600, 2), (8900, 4700, 3)]):
-    add("mic", x, y, room=room, suffix=" (голосовая зона)")
-
-# третья панель управления — мастер-спальня (в отчёте 3 панели)
-add("tablet", 5900, 4400, room=3, suffix=" (панель)")
-
-# радиаторы в гостиной и на кухне (в смете 8 термоголовок)
-for x, y, room in [(10200, 2600, 12), (13500, 9100, 12), (10700, 9500, 11)]:
-    add("thermo", x, y, room=room, suffix=" (радиатор)")
 
 # четвёртый привод крана (группа E сметы)
 add("valve", 4600, 10520, room=8, suffix=" (ввод воды)")
@@ -267,11 +292,12 @@ for i, (x, y, room, ip) in enumerate([(4730, 5300, 4, "192.168.10.12"),
                     ssid="HOME-DOM", band="5 ГГц", channel=44 if i else 36, power=17,
                     poe="PoE 802.3af")
 
-# оконечная техника
-for kind, x, y in P.END_DEV:
-    d = add(kind, x, y)
-    d["cfg"].update(vlan=20, ip="192.168.20.%d" % (100 + len([q for q in devices if q["type"] == kind])),
-                    mask="255.255.255.0", gw="192.168.20.1", on=0)
+# оконечная техника без плана (если Visio не загружен)
+if VD is None:
+    for kind, x, y in P.END_DEV:
+        d = add(kind, x, y)
+        d["cfg"].update(vlan=20, ip="192.168.20.%d" % (100 + len([q for q in devices if q["type"] == kind])),
+                        mask="255.255.255.0", gw="192.168.20.1", on=0)
 
 # ---------------------------------------------------------------- разведение значков
 # Точки в плотных помещениях (котельная, гостиная) слегка расталкиваем, чтобы
@@ -327,6 +353,14 @@ for room in rooms:
 for d in devices:
     d["x"], d["y"] = int(round(d["x"])), int(round(d["y"]))
 
+# сетевые настройки оконечной техники
+n_end = 0
+for d in devices:
+    if d["type"] in ("tv", "pc", "console", "soundbar", "monitor", "laptop") and "vlan" not in d["cfg"]:
+        n_end += 1
+        d["cfg"].update(vlan=20, ip="192.168.20.%d" % (100 + n_end), mask="255.255.255.0",
+                        gw="192.168.20.1", on=0, cec=1)
+
 # ---------------------------------------------------------------- глобальная сеть
 PROVIDER = {
     "name": "Ростелеком", "tech": "GPON, оптика до дома", "tariff": "GPON 500 + статический IP",
@@ -354,7 +388,7 @@ VPN = {"on": 1, "provider": "Surfshark", "proto": "WireGuard", "endpoint": "nl.a
        "price": 230, "route": "весь трафик дома, кроме VLAN 30", "killswitch": 1}
 SCENARIOS = [
     {"id": "leak", "name": "Протечка", "cat": "авария", "on": 1,
-     "when": "любой датчик протечки (7 шт.) сработал дольше 3 с",
+     "when": "любой датчик протечки сработал дольше 3 с",
      "then": ["приводы кранов закрывают воду", "сирена 100 %", "уведомление на телефон", "свет в санузле и котельной включается"],
      "tags": ["water", "valve", "lamp"]},
     {"id": "gas", "name": "Газ", "cat": "авария", "on": 1,
@@ -390,7 +424,7 @@ SCENARIOS = [
      "then": ["голосовые ответы шёпотом", "уведомления только тревоги", "свет 5 %"],
      "tags": ["mic", "lamp"]},
     {"id": "voice", "name": "Голосом", "cat": "управление", "on": 1,
-     "when": "обращение к агенту в любой из 6 зон",
+     "when": "обращение к агенту в голосовых зонах дома",
      "then": ["понимает просьбы вида «свет на кухне 50 %»", "сложные сценарии пишет Claude", "ответ вслух"],
      "tags": ["mic"]},
     {"id": "away", "name": "Отпуск", "cat": "сценарий", "on": 1,
