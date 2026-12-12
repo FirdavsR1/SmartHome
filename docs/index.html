@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Умный дом — коттедж 142,1 м²</title>
+<meta name="description" content="Симулятор умного дома: устройства по плану 1 этажа, сеть, VLAN, сценарии, настройки.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232f6feb'/><path d='M8 17l8-6 8 6v8H8z' fill='white'/></svg>">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="logo">⌂</span>
+    <span>
+      <b>Умный дом</b>
+      <i>коттедж 142,1 м² · 1 этаж · 14 помещений</i>
+    </span>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="plan">План</button>
+    <button class="tab" data-tab="devices">Устройства</button>
+    <button class="tab" data-tab="net">Сеть</button>
+    <button class="tab" data-tab="scen">Сценарии</button>
+    <button class="tab" data-tab="budget">Смета</button>
+    <button class="tab" data-tab="log">Журнал</button>
+  </nav>
+
+  <div class="head-actions">
+    <span class="chip" id="state-chip" title="Состояние системы">система в норме</span>
+    <button class="btn ghost" id="btn-export" title="Скачать конфигурацию в JSON">Экспорт</button>
+    <button class="btn ghost" id="btn-import" title="Загрузить конфигурацию из JSON">Импорт</button>
+    <button class="btn" id="btn-reset" title="Вернуть всё как в проекте">Сброс к дому</button>
+  </div>
+</header>
+
+<main>
+  <!-- ПЛАН -->
+  <section class="pane" id="pane-plan">
+    <div class="plan-wrap">
+      <div class="plan-tools">
+        <div class="seg">
+          <button data-zoom="out" title="Уменьшить">−</button>
+          <button data-zoom="fit" title="Весь план">по размеру</button>
+          <button data-zoom="in" title="Увеличить">+</button>
+        </div>
+        <div class="hint">Клик по значку — настройки устройства. Колесо мыши — масштаб, перетаскивание — сдвиг.</div>
+      </div>
+      <div class="plan-host" id="plan-host"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <aside class="side">
+      <div class="card">
+        <h3>Помещения</h3>
+        <div class="rooms" id="room-list"></div>
+      </div>
+      <div class="card">
+        <h3>Проверка работы</h3>
+        <p class="muted">Запустить событие — дом отреагирует по сценариям, в журнале будет запись.</p>
+        <div class="events" id="event-btns"></div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- УСТРОЙСТВА -->
+  <section class="pane hidden" id="pane-devices">
+    <div class="filters">
+      <input type="search" id="dev-search" placeholder="Поиск: «термоголовка», «кухня», IP…">
+      <select id="dev-room"><option value="">Все помещения</option></select>
+      <select id="dev-type"><option value="">Все типы</option></select>
+      <select id="dev-net">
+        <option value="">Все интерфейсы</option>
+        <option value="ip">с IP-адресом</option>
+        <option value="zigbee">Zigbee</option>
+      </select>
+      <span class="count" id="dev-count"></span>
+    </div>
+    <div class="table-host" id="dev-table"></div>
+  </section>
+
+  <!-- СЕТЬ -->
+  <section class="pane hidden" id="pane-net">
+    <div class="net-grid">
+      <div class="card wide">
+        <h3>Топология</h3>
+        <div id="topo"></div>
+      </div>
+      <div class="card">
+        <h3>Провайдер и канал</h3>
+        <div id="provider-form"></div>
+      </div>
+      <div class="card">
+        <h3>VLAN</h3>
+        <div id="vlan-table"></div>
+      </div>
+      <div class="card">
+        <h3>Wi-Fi сети</h3>
+        <div id="wifi-table"></div>
+      </div>
+      <div class="card">
+        <h3>VPN</h3>
+        <div id="vpn-form"></div>
+      </div>
+      <div class="card wide">
+        <h3>Проверка связи (ping)</h3>
+        <div class="ping-row">
+          <select id="ping-from"></select>
+          <span class="arrow">→</span>
+          <select id="ping-to"></select>
+          <button class="btn" id="ping-run">Проверить</button>
+        </div>
+        <div class="ping-out" id="ping-out"><span class="muted">Выберите два устройства и нажмите «Проверить».</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- СЦЕНАРИИ -->
+  <section class="pane hidden" id="pane-scen">
+    <div class="filters">
+      <span class="muted">Сценарий можно выключить, запустить вручную и посмотреть, что он делает с устройствами.</span>
+    </div>
+    <div class="scen-grid" id="scen-grid"></div>
+  </section>
+
+  <!-- СМЕТА -->
+  <section class="pane hidden" id="pane-budget">
+    <div id="budget-host"></div>
+  </section>
+
+  <!-- ЖУРНАЛ -->
+  <section class="pane hidden" id="pane-log">
+    <div class="log-head">
+      <span class="muted">Все события дома: нажатия, сценарии, аварии, проверки сети.</span>
+      <button class="btn ghost" id="log-clear">Очистить</button>
+    </div>
+    <div class="log" id="log-host"></div>
+  </section>
+</main>
+
+<!-- ИНСПЕКТОР -->
+<aside class="inspector hidden" id="inspector">
+  <div class="insp-head">
+    <div>
+      <div class="insp-code" id="i-code">РС</div>
+      <div>
+        <div class="insp-title" id="i-title">—</div>
+        <div class="insp-sub" id="i-sub">—</div>
+      </div>
+    </div>
+    <button class="icon-btn" id="i-close" title="Закрыть">✕</button>
+  </div>
+  <div class="insp-body" id="i-body"></div>
+  <div class="insp-foot">
+    <button class="btn ghost" id="i-default">Значения по проекту</button>
+    <button class="btn" id="i-apply">Применить</button>
+  </div>
+</aside>
+
+<div class="toast-host" id="toasts"></div>
+<input type="file" id="file-in" accept="application/json" hidden>
+
+<script src="data/house.js"></script>
+<script src="js/store.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/net.js"></script>
+<script src="js/scen.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
