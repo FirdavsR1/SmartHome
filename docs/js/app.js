@@ -348,9 +348,28 @@
 
   ["i-close", "i-apply"].forEach(function (id) { $(id).setAttribute("type", "button"); });
 
+  /* ─────────────────────────────── легенда значков */
+  function renderLegend() {
+    var used = {}, order = [];
+    S.devices.forEach(function (d) {
+      if (!used[d.type]) { used[d.type] = 0; order.push(d.type); }
+      used[d.type]++;
+    });
+    order.sort(function (a, b) {
+      var ca = S.house.types[a].cat, cb = S.house.types[b].cat;
+      return ca === cb ? used[b] - used[a] : ca < cb ? -1 : 1;
+    });
+    $("legend").innerHTML = order.map(function (k) {
+      var t = S.house.types[k];
+      return '<span title="' + esc(t.model) + '"><b style="background:' + S.catColor(t.cat) + '">' +
+        esc(t.code) + "</b>" + esc(t.name) + ' <span class="muted">' + used[k] + "</span></span>";
+    }).join("");
+  }
+
   /* ─────────────────────────────── старт */
   window.Plan.mount($("plan-host"));
   fillFilters();
+  renderLegend();
   renderEvents();
   var restored = S.load();
   S.log_(restored ? "info" : "ok",
