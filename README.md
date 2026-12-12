@@ -9,9 +9,18 @@
 
 ## Симулятор дома (`docs/`)
 
-Открыть: **https://firdavsr1.github.io/SmartHome/** (если страница ещё не включена — см.
-«Публикация» ниже) либо локально: `python3 -m http.server 8000 --directory docs` и
-`http://localhost:8000`.
+Три способа открыть:
+
+1. **Один файл на компьютере (без интернета и без сервера):** скачать
+   [`docs/smart-home.html`](docs/smart-home.html) — CSS, скрипты и данные дома внутри — и дважды щёлкнуть
+   по нему. Откроется в браузере.
+2. **Прямо в интернете:** **https://firdavsr1.github.io/SmartHome/** (если страница ещё не включена —
+   см. «Публикация» ниже).
+3. **Вся папка `docs`** целиком: двойной щелчок по `docs/index.html` тоже работает, но нужны все файлы
+   рядом. Либо локальный сервер: `python3 -m http.server 8000 --directory docs` → `http://localhost:8000`.
+
+Настройки сохраняются в браузере (localStorage). Если браузер запрещает хранилище для локальных файлов
+(Safari), симулятор всё равно работает, а настройки переносятся через «Экспорт»/«Импорт» JSON.
 
 Что внутри:
 
@@ -44,6 +53,7 @@ Ping проверяет адрес, шлюз, NAT, VPN и правила изо�
 | Файл | Что это |
 |---|---|
 | `docs/` | Сайт-симулятор (чистый HTML/CSS/JS, без сборки и зависимостей — работает и с флешки) |
+| `docs/smart-home.html` | **Тот же симулятор одним файлом** (148 КБ): открывается двойным щелчком, интернет не нужен |
 | `output/Итог …docx` | Итоговый отчёт по работе (загружен автором) |
 | `output/Практическая_15_Умный_дом_коттедж.docx` | Отчёт в стандартных стилях Word: 19 таблиц, 2 рисунка, оглавление |
 | `output/Презентация_Умный_дом.pptx` | Презентация к защите, 13 слайдов 16:9 |
@@ -62,6 +72,7 @@ Settings → Pages → Source: **Deploy from a branch** → Branch: рабоча
 ```bash
 pip install --break-system-packages python-docx pillow python-pptx vsdx
 python3 tools/make_site.py     # данные дома            -> docs/data/house.js
+python3 tools/make_single.py   # один файл              -> docs/smart-home.html
 python3 tools/make_plan.py     # план этажа             -> output/План_1_этажа_Умный_дом.png
 python3 tools/make_net.py      # схема сети             -> output/Схема_сети_Умный_дом.png
 python3 tools/make_doc.py      # отчёт                  -> output/Практическая_15_Умный_дом_коттедж.docx
